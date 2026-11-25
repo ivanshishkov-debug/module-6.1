@@ -1,16 +1,16 @@
 <?php
-// Databaseverbinding via PDO. Pas de gegevens aan voor jouw omgeving.
-$host = 'localhost';
+// Databaseverbinding voor de Docker-omgeving.
+$host = getenv('WORDPRESS_DB_HOST') ?: 'db';
 $db   = 'oudegracht';
-$user = 'root';
-$pass = '';
+$user = getenv('WORDPRESS_DB_USER') ?: 'wordpress';
+$pass = getenv('WORDPRESS_DB_PASSWORD') ?: 'secret123';
+
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 try {
-    $pdo = new PDO("mysql:host=$host;dbname=$db;charset=utf8mb4", $user, $pass, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-} catch (PDOException $e) {
+    $db = new mysqli($host, $user, $pass, $db);
+    $db->set_charset('utf8mb4');
+} catch (mysqli_sql_exception $e) {
     http_response_code(500);
     exit(json_encode(['fout' => 'Geen databaseverbinding']));
 }

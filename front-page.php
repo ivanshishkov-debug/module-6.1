@@ -95,7 +95,7 @@
 
     <img
         class="logo logo-donker"
-        src="<?php echo esc_url(get_theme_file_uri('assets/img/logo-hua.svg')); ?>"
+        src="<?php echo esc_url(get_theme_file_uri('assets/img/logo-hua.webp')); ?>"
         alt="Het Utrechts Archief"
         height="48">
 

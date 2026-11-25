@@ -1,4 +1,3 @@
-
 <?php
 
 function my_project_setup() {
