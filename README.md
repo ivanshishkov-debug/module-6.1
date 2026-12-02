@@ -1,15 +1,18 @@
 # Ontmoet de Oudegracht
 
-Interactieve webapplicatie voor Het Utrechts Archief (week 1 en 2: basis, ontwerp "Bioscoop").
+Interactieve webapplicatie voor Het Utrechts Archief als WordPress-thema (PHP, CSS, JavaScript).
 
-## Mappen
-- `src/` kan voor latere uitbreidingen; de huidige code staat in de root
-- `docs/` documenten (debriefing, technisch ontwerp, planning, offerte)
-- `api/`, `includes/`, `assets/`, `index.php`, `database.sql`
+## Installeren (Docker)
+1. Plaats de themamap in `wp-content/themes/` en activeer het thema.
+2. Importeer `database.sql` in de database `oudegracht`.
+3. Controleer de databasegegevens in `includes/db.php` (standaard uit de omgevingsvariabelen van de container).
+4. Zet de film in `assets/video/oudegracht.mp4`.
+5. WordPress: Instellingen > Lezen > "Je meest recente berichten", sitetaal Nederlands.
+6. Open `http://localhost:8082/`.
 
-## Installeren
-1. Zet de map in de webroot (bijvoorbeeld `htdocs/oudegracht` in XAMPP).
-2. Open phpMyAdmin, kies Importeren en importeer `database.sql`.
-3. Pas indien nodig de gegevens aan in `includes/db.php`.
-4. Zet de film in `assets/video/oudegracht.mp4` en het logo in `assets/img/logo-hua.svg`.
-5. Open `http://localhost/oudegracht/`.
+## Structuur
+- `front-page.php`, `header.php`, `footer.php`, `index.php`, `functions.php`: thema
+- `functions.php`: levert de gegevens via admin-ajax (`action=my_project_data`)
+- `includes/db.php`: databaseverbinding (mysqli)
+- `assets/`: css, js, afbeeldingen, video
+- `documents/`: debriefing, planning, offerte, technisch ontwerp
