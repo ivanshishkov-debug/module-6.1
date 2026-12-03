@@ -11,16 +11,13 @@
   const playButton = $('playButton');
   const playLabel = $('playLabel');
   const playSymbol = $('playSymbol');
-  const imageHost = $('placeImages');
 
   let places = [];
   let settings = {};
   let activeIndex = -1;   // plek waarvan de tekst getoond wordt
   let stoppedAt = -1;     // plek waar de film nu stilstaat (-1 = niet gestopt)
-  let imagesKey = '';     // welke foto's er nu getoond worden
+  let resumedFrom = -1;   // plek waar de film net verder ging: stopt daar niet nog eens
   let lastTime = 0;
-  let autoTimer = null;
-  let zoom = 1;
 
   const labelOf = (place, index) => place.label || String(index + 1).padStart(2, '0');
 
@@ -33,7 +30,7 @@
   }
 
   /* ---------- Plek tonen ---------- */
-  function showPlace(index, stopped) {
+  function showPlace(index) {
     if (!places.length) return;
     index = Math.max(0, Math.min(index, places.length - 1));
     const place = places[index];
@@ -48,70 +45,143 @@
         else marker.removeAttribute('aria-current');
       });
     }
-    renderImages(stopped ? index : -1);
   }
 
-  function renderImages(index) {
-    const key = String(index);
-    if (key === imagesKey) return;
-    imagesKey = key;
-    imageHost.classList.remove('is-visible');
-    imageHost.replaceChildren();
-    if (index < 0) return;
-    const place = places[index];
-    (place.beelden || []).forEach((image, n) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'place-image';
-      button.setAttribute('aria-label', `Vergroot foto ${n + 1}: ${image.alt || place.titel}`);
+  /* ---------- Melding bij een plek: de film staat stil, tekst en foto's in één venster ---------- */
+  const noticeModal = $('noticeModal');
+  const noticePhotos = $('noticePhotos');
+  const PAUSE_MAX_MS = 60000;       // zo lang mag de pauzeknop de teller vasthouden, daarna loopt hij weer
+  let notice = null;
+
+  const noticeMs = () => Math.max(1, Number(settings.melding_seconden) || 10) * 1000;
+  const hasContent = (place) => Boolean(place && (place.tekst || uniquePhotos(place).length));
+
+  // Elke foto hoogstens één keer, ook als de gegevens dezelfde foto twee keer bevatten
+  function uniquePhotos(place) {
+    const seen = new Set();
+    return (place.beelden || []).filter((image) => {
+      if (!image || !image.url || seen.has(image.url)) return false;
+      seen.add(image.url);
+      return true;
+    });
+  }
+
+  function fillNotice(place, index) {
+    $('noticeLabel').textContent = labelOf(place, index);
+    $('noticeTitle').textContent = place.titel || 'Oudegracht';
+    $('noticeText').textContent = place.tekst || '';
+    $('noticeText').hidden = !place.tekst;
+    noticePhotos.replaceChildren();               // altijd eerst leeg: foto's stapelen nooit op
+    const photos = uniquePhotos(place);
+    noticePhotos.className = `notice-photos photos-${Math.min(photos.length, 3)}`;
+    noticePhotos.hidden = photos.length === 0;
+    $('noticeBody').classList.toggle('no-photos', photos.length === 0);
+    photos.forEach((image) => {
+      const figure = document.createElement('figure');
       const img = document.createElement('img');
       img.src = image.url;
-      img.alt = '';
-      button.appendChild(img);
-      button.addEventListener('click', () => openImage(place, image));
-      imageHost.appendChild(button);
+      img.alt = image.alt || '';
+      figure.appendChild(img);
+      if (image.bijschrift) {
+        const caption = document.createElement('figcaption');
+        caption.textContent = image.bijschrift;
+        figure.appendChild(caption);
+      }
+      noticePhotos.appendChild(figure);
     });
-    if (imageHost.children.length) requestAnimationFrame(() => imageHost.classList.add('is-visible'));
   }
 
-  function openImage(place, image) {
-    $('imageModalTitle').textContent = place.titel;
-    const img = $('imageModalImg');
-    img.src = image.url;
-    img.alt = image.alt || place.titel;
-    $('imageModalCaption').textContent = image.bijschrift || '';
-    openModal($('imageModal'));
+  function renderNoticeTimer() {
+    if (!notice) return;
+    const left = Math.max(0, notice.total - notice.shown);
+    $('noticeBar').style.transform = `scaleX(${left / notice.total})`;
+    $('noticeCount').textContent = `${notice.isPaused ? 'Op pauze, nog ' : 'Nog '}${Math.ceil(left / 1000)} s`;
+    $('noticePause').textContent = notice.isPaused ? 'Doorgaan' : 'Pauze';
+    noticeModal.classList.toggle('is-paused', notice.isPaused);
+  }
+
+  // Telt de verstreken tijd bij het getoonde deel óf bij de pauze, nooit bij allebei
+  function accountNotice() {
+    const now = performance.now();
+    const dt = Math.min(Math.max(now - notice.last, 0), 1000);
+    notice.last = now;
+    if (notice.isPaused) {
+      notice.paused += dt;
+      notice.pauseRun += dt;
+      if (notice.pauseRun >= PAUSE_MAX_MS) setNoticePaused(false);
+    } else {
+      notice.shown += dt;
+    }
+  }
+
+  function tickNotice() {
+    if (!notice) return;
+    accountNotice();
+    if (!notice.isPaused && notice.shown >= notice.total) {
+      notice.shown = notice.total;
+      finishNotice('afgelopen');
+      return;
+    }
+    renderNoticeTimer();
+    const wait = notice.isPaused ? 100 : Math.max(1, Math.min(100, notice.total - notice.shown));
+    notice.timer = setTimeout(tickNotice, wait);
+  }
+
+  function setNoticePaused(flag) {
+    if (!notice || notice.isPaused === flag) return;
+    notice.isPaused = flag;
+    if (flag) { notice.pauses += 1; notice.pauseRun = 0; }
+    $('noticeStatus').textContent = flag ? 'Teller gepauzeerd' : 'Teller loopt weer';
+    renderNoticeTimer();
+  }
+
+  function openNotice(index) {
+    const place = places[index];
+    if (!hasContent(place)) return false;
+    if (notice) finishNotice('onderbroken', false);
+    fillNotice(place, index);
+    notice = {
+      index, place, total: noticeMs(), shown: 0, paused: 0, pauses: 0,
+      isPaused: false, pauseRun: 0, startedAt: new Date(), last: performance.now(), timer: null,
+    };
+    $('noticeStatus').textContent = '';
+    $('noticeBody').scrollTop = 0;
+    openModal(noticeModal);
+    renderNoticeTimer();
+    notice.timer = setTimeout(tickNotice, Math.min(100, notice.total));
+    return true;
+  }
+
+  function finishNotice(result, resumeFilm = true) {
+    if (!notice) return;
+    clearTimeout(notice.timer);
+    accountNotice();
+    if (result === 'afgelopen') notice.shown = notice.total;
+    const done = notice;
+    notice = null;
+    closeModal(noticeModal);
+    noticePhotos.replaceChildren();
+    if (resumeFilm) {
+      resumedFrom = done.index;
+      resume();
+    }
   }
 
   /* ---------- Stoppen en verder gaan ---------- */
-  function anyModalOpen() { return modals.some((m) => !m.hidden); }
-
-  function scheduleAutoResume() {
-    clearTimeout(autoTimer);
-    const seconds = Number(settings.auto_verder) || 0;
-    if (seconds <= 0 || stoppedAt < 0) return;
-    autoTimer = setTimeout(() => {
-      if (anyModalOpen()) scheduleAutoResume();
-      else resume();
-    }, seconds * 1000);
-  }
-
   function stopAt(index) {
     stoppedAt = index;
     video.pause();
-    showPlace(index, true);
+    showPlace(index);
     updatePlaybackState();
-    scheduleAutoResume();
+    openNotice(index);
   }
 
   function resume() {
-    clearTimeout(autoTimer);
     video.play().catch(() => updatePlaybackState());
   }
 
   function leaveStop() {
     stoppedAt = -1;
-    clearTimeout(autoTimer);
   }
 
   function goTo(index) {
@@ -138,7 +208,7 @@
     if (!video.paused && delta > 0 && delta < 1.5) {
       for (let i = 0; i < places.length; i += 1) {
         const p = places[i];
-        if (p.pauze && p.tijd > 0.5 && lastTime < p.tijd && now >= p.tijd) {
+        if (p.pauze && p.tijd > 0.5 && i !== resumedFrom && !anyModalOpen() && hasContent(p) && lastTime < p.tijd && now >= p.tijd) {
           lastTime = now;
           stopAt(i);
           return;
@@ -148,11 +218,12 @@
 
     // Vooruit- of terugspoelen: de stop vervalt
     if (stoppedAt >= 0 && Math.abs(now - places[stoppedAt].tijd) > 1.5) leaveStop();
+    if (resumedFrom >= 0 && Math.abs(now - places[resumedFrom].tijd) > 2) resumedFrom = -1;
 
     if (stoppedAt < 0) {
       let index = 0;
       places.forEach((p, i) => { if (now >= p.tijd) index = i; });
-      showPlace(index, false);
+      showPlace(index);
     }
     lastTime = now;
   }
@@ -164,21 +235,16 @@
       const marker = document.createElement('button');
       marker.type = 'button';
       marker.className = 'map-marker';
-      marker.textContent = labelOf(place, index);
+      const dot = document.createElement('span');
+      dot.className = 'map-marker-dot';
+      dot.textContent = labelOf(place, index);
+      marker.appendChild(dot);
       marker.style.left = `${Math.max(0, Math.min(100, place.x))}%`;
       marker.style.top = `${Math.max(0, Math.min(100, place.y))}%`;
       marker.setAttribute('aria-label', `${labelOf(place, index)}. ${place.titel}`);
       marker.addEventListener('click', () => goTo(index));
       markerHost.appendChild(marker);
     });
-  }
-
-  function setZoom(value) {
-    zoom = Math.max(1, Math.min(1.8, Math.round(value * 10) / 10));
-    $('mapCanvas').style.transform = `scale(${zoom})`;
-    $('mapScale').textContent = `${Math.round(zoom * 100)}%`;
-    $('zoomIn').disabled = zoom >= 1.8;
-    $('zoomOut').disabled = zoom <= 1;
   }
 
   /* ---------- Gegevens laden ---------- */
@@ -194,7 +260,7 @@
       $('welcomeTitle').textContent = settings.start_titel || 'Ontmoet de Oudegracht';
       $('welcomeText').textContent = settings.start_uitleg || '';
       buildMap();
-      if (places.length) showPlace(0, false);
+      if (places.length) showPlace(0);
       openModal($('welcomeModal'));
       video.play().catch(() => updatePlaybackState());
     } catch (error) {
@@ -210,7 +276,7 @@
     else video.pause();
   });
   video.addEventListener('play', () => {
-    if (stoppedAt >= 0) { leaveStop(); showPlace(activeIndex, false); }
+    if (stoppedAt >= 0) { leaveStop(); showPlace(activeIndex); }
     updatePlaybackState();
   });
   video.addEventListener('pause', updatePlaybackState);
@@ -219,19 +285,15 @@
   timeline.addEventListener('input', () => { video.currentTime = Number(timeline.value); });
   $('previousPlace').addEventListener('click', () => goTo(activeIndex <= 0 ? places.length - 1 : activeIndex - 1));
   $('nextPlace').addEventListener('click', () => goTo(activeIndex < 0 ? 0 : activeIndex + 1));
-  $('zoomIn').addEventListener('click', () => setZoom(zoom + 0.2));
-  $('zoomOut').addEventListener('click', () => setZoom(zoom - 0.2));
-  setZoom(1);
 
-  // Wie het scherm aanraakt, krijgt meer tijd voordat de film vanzelf verder gaat
-  app.addEventListener('pointerdown', () => { if (stoppedAt >= 0) scheduleAutoResume(); });
-  app.addEventListener('keydown', () => { if (stoppedAt >= 0) scheduleAutoResume(); });
+  $('noticePause').addEventListener('click', () => setNoticePaused(!(notice && notice.isPaused)));
+  $('noticeDone').addEventListener('click', () => finishNotice('gelezen'));
 
   /* ---------- Dialogen ---------- */
   const aboutModal = $('aboutModal');
   const welcomeModal = $('welcomeModal');
-  const imageModal = $('imageModal');
-  const modals = [aboutModal, welcomeModal, imageModal];
+  const modals = [aboutModal, welcomeModal, noticeModal];
+  const anyModalOpen = () => modals.some((m) => !m.hidden);
   const background = [app.querySelector('.viewer'), app.querySelector('.story-panel')];
   let lastFocus = null;
 
@@ -250,16 +312,18 @@
 
   $('aboutButton').addEventListener('click', () => openModal(aboutModal));
   $('closeAbout').addEventListener('click', () => closeModal(aboutModal));
-  $('closeImage').addEventListener('click', () => closeModal(imageModal));
   $('startButton').addEventListener('click', () => {
     closeModal(welcomeModal);
     if (video.paused && stoppedAt < 0) resume();
   });
+  // Op de melding sluit een tik naast het venster niets: die tik is bij een aanraakscherm snel per ongeluk gedaan
   modals.forEach((modal) => modal.addEventListener('click', (event) => {
-    if (event.target === modal) closeModal(modal);
+    if (event.target === modal && modal !== noticeModal) closeModal(modal);
   }));
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') modals.forEach((m) => { if (!m.hidden) closeModal(m); });
+    if (event.key !== 'Escape') return;
+    if (notice) { finishNotice('gesloten'); return; }
+    modals.forEach((m) => { if (!m.hidden) closeModal(m); });
   });
 
   /* ---------- Slepen met je vinger door de film ---------- */
@@ -267,7 +331,7 @@
   let timeStart = 0;
   const viewer = app.querySelector('.viewer');
   viewer.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('button, a, .map-panel, .place-images')) return;
+    if (event.target.closest('button, a, .map-panel')) return;
     pointerStart = event.clientX;
     timeStart = video.currentTime;
     viewer.setPointerCapture(event.pointerId);
@@ -281,5 +345,6 @@
     viewer.addEventListener(name, () => { pointerStart = null; });
   });
 
+  if (window.OgKaart && myProject.kaart) window.OgKaart.build($('mapTiles'), myProject.kaart);
   loadContent();
 })();

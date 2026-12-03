@@ -23,6 +23,7 @@ jQuery(function ($) {
   // Plek op de kaart kiezen door te klikken
   const kaart = document.getElementById('og-kaart');
   if (kaart) {
+    if (window.OgKaart && window.ogKaartConfig) window.OgKaart.build(document.getElementById('og-kaart-tiles'), window.ogKaartConfig);
     const punt = $('#og-punt'), xi = $('#og_x'), yi = $('#og_y');
     const klem = (v) => Math.min(100, Math.max(0, Math.round(v)));
     const zet = () => punt.css({ left: xi.val() + '%', top: yi.val() + '%' });

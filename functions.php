@@ -7,6 +7,11 @@ function my_project_setup() {
 }
 add_action('after_setup_theme', 'my_project_setup');
 
+// Duidelijke paginatitel (WCAG 2.4.2)
+add_filter('pre_get_document_title', function ($title) {
+    return is_front_page() ? 'Ontmoet de Oudegracht – Het Utrechts Archief' : $title;
+});
+
 function my_project_assets() {
     if (!is_front_page()) {
         return;
@@ -27,15 +32,24 @@ function my_project_assets() {
     );
 
     wp_enqueue_script(
+        'my-project-kaart',
+        get_theme_file_uri('assets/js/kaart.js'),
+        array(),
+        og_versie('assets/js/kaart.js'),
+        true
+    );
+
+    wp_enqueue_script(
         'my-project-app',
         get_theme_file_uri('assets/js/app.js'),
-        array(),
+        array('my-project-kaart'),
         og_versie('assets/js/app.js'),
         true
     );
 
     wp_localize_script('my-project-app', 'myProject', array(
         'apiUrl' => admin_url('admin-ajax.php?action=my_project_data'),
+        'kaart'  => og_kaart_config(),
     ));
 }
 add_action('wp_enqueue_scripts', 'my_project_assets');
@@ -57,11 +71,19 @@ function my_project_data_response() {
     $plekken = array();
     foreach ($query->posts as $post) {
         $beelden = array();
+        $gezien = array();
         foreach (og_beeld_ids($post->ID) as $attachment_id) {
             $url = wp_get_attachment_image_url($attachment_id, 'large');
             if (!$url) {
                 continue;
             }
+            // Dezelfde foto nooit twee keer: ook niet als hij meerdere keren in de mediabibliotheek staat
+            $bron = (string) get_post_meta($attachment_id, '_og_bronbestand', true);
+            $sleutel = $bron !== '' ? 'bron:' . $bron : 'url:' . $url;
+            if (isset($gezien[$sleutel])) {
+                continue;
+            }
+            $gezien[$sleutel] = true;
             $beelden[] = array(
                 'url'        => $url,
                 'alt'        => (string) get_post_meta($attachment_id, '_wp_attachment_image_alt', true),
@@ -88,7 +110,7 @@ function my_project_data_response() {
             'start_uitleg'  => $o['start_uitleg'],
             'colofon_titel' => $o['colofon_titel'],
             'colofon_tekst' => $o['colofon_tekst'],
-            'auto_verder'   => (int) $o['auto_verder'],
+            'melding_seconden' => (int) $o['melding_seconden'],
         ),
     ));
 }

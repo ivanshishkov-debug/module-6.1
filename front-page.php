@@ -8,36 +8,26 @@
             muted playsinline loop autoplay preload="auto"
             aria-label="Historische filmbeelden van de Oudegracht"></video>
         <div class="film-grain" aria-hidden="true"></div>
-        <div class="place-images" id="placeImages" role="group" aria-label="Foto's bij deze plek"></div>
 
         <header class="topbar">
             <a class="identity" href="<?php echo esc_url(home_url('/')); ?>" aria-label="Het Utrechts Archief, startpagina">
                 <img class="identity-logo" src="<?php echo esc_url(og_logo_url()); ?>" alt="Het Utrechts Archief">
                 <span class="identity-name">Het Utrechts<br>Archief</span>
             </a>
-            <button class="about-button" id="aboutButton" type="button">
-                <span>Over dit verhaal</span><span class="about-button-icon" aria-hidden="true">i</span>
-            </button>
+            <div class="topbar-actions">
+                <button class="about-button" id="aboutButton" type="button">
+                    <span>Over dit verhaal</span><span class="about-button-icon" aria-hidden="true">i</span>
+                </button>
+            </div>
         </header>
 
         <aside class="map-panel" aria-label="Kaart met plekken aan de Oudegracht">
             <div class="map-heading"><span>Route</span><strong>Oudegracht</strong></div>
-            <div class="mini-map">
-                <div class="map-canvas" id="mapCanvas">
-                    <svg class="map-lines" viewBox="0 0 300 172" preserveAspectRatio="none" aria-hidden="true">
-                        <path class="street" d="M-12 153C54 122 67 102 118 89s94-16 198-84" />
-                        <path class="canal" d="M-12 143C54 112 70 96 121 81s91-18 195-88" />
-                        <path class="cross-street" d="m54 7 42 160M196 3l38 146" />
-                        <path class="cross-street faint" d="M-4 48 129 163M126-8l52 176M239-5l40 121" />
-                    </svg>
-                    <div id="mapMarkers"></div>
-                </div>
-                <div class="map-controls" aria-label="Kaartschaal">
-                    <button id="zoomIn" type="button" aria-label="Kaart vergroten">+</button>
-                    <button id="zoomOut" type="button" aria-label="Kaart verkleinen">−</button>
-                </div>
-                <span class="map-scale" id="mapScale" aria-hidden="true">100%</span>
+            <div class="mini-map" id="miniMap">
+                <div class="map-tiles" id="mapTiles" aria-hidden="true"></div>
+                <div id="mapMarkers"></div>
             </div>
+            <p class="map-credit">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bijdragers</a></p>
         </aside>
 
         <button class="nav-arrow nav-arrow-left" id="previousPlace" type="button" aria-label="Vorige plek">
@@ -90,14 +80,27 @@
             <button class="play-button modal-start" id="startButton" type="button">Start</button>
         </section>
     </div>
-    <div class="modal-backdrop" id="imageModal" hidden>
-        <section class="modal modal-photo-box" role="dialog" aria-modal="true" aria-labelledby="imageModalTitle">
-            <button class="modal-close" id="closeImage" type="button" aria-label="Sluiten">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-            </button>
-            <h2 id="imageModalTitle"></h2>
-            <img class="modal-photo" id="imageModalImg" alt="">
-            <p id="imageModalCaption"></p>
+    <div class="modal-backdrop notice-backdrop" id="noticeModal" hidden>
+        <section class="modal notice" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+            <div class="notice-body" id="noticeBody">
+                <div class="notice-copy">
+                    <p class="eyebrow">Plek <span id="noticeLabel"></span></p>
+                    <h2 id="noticeTitle"></h2>
+                    <p class="notice-text" id="noticeText"></p>
+                </div>
+                <div class="notice-photos" id="noticePhotos"></div>
+            </div>
+            <div class="notice-footer">
+                <div class="notice-timer">
+                    <div class="notice-bar" aria-hidden="true"><span id="noticeBar"></span></div>
+                    <span class="notice-count" id="noticeCount" aria-hidden="true"></span>
+                </div>
+                <div class="notice-actions">
+                    <button class="notice-btn" id="noticePause" type="button">Pauze</button>
+                    <button class="play-button notice-done" id="noticeDone" type="button">Gelezen</button>
+                </div>
+            </div>
+            <p class="visually-hidden" id="noticeStatus" role="status"></p>
         </section>
     </div>
 </main>
