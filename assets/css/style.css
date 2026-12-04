@@ -9,7 +9,7 @@
   --olive: #66634b;
   --line: rgba(62, 50, 35, 0.32);
   --serif: 'Cormorant Garamond', Georgia, serif;
-  --sans: 'Source Sans 3', 'Segoe UI', sans-serif;
+  --sans: 'akzidenz-grotesk-next', 'Source Sans 3', 'Segoe UI', sans-serif;
 }
 
 @layer base {
@@ -779,7 +779,7 @@ html { font-size: clamp(16px, 0.4vw + 11px, 22px); }
 
 /* ===== Kaart: echte kaart (OpenStreetMap) in de kleuren van de site, vaste weergave zonder zoomknoppen ===== */
 .map-panel { width: clamp(200px, 17vw, 320px); }
-.map-tiles { position: absolute; inset: 0; overflow: hidden; filter: grayscale(0.35) sepia(0.45) saturate(0.85) contrast(0.9) brightness(1.04); }
+.map-tiles { position: absolute; inset: 0; overflow: hidden; filter: sepia(0.18) saturate(1.05) contrast(0.95) brightness(1.03); }
 .map-tiles img { position: absolute; display: block; max-width: none; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .mini-map.is-offline::after { content: 'Kaart niet beschikbaar zonder internet'; position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; color: var(--ink-soft); font-size: 0.7rem; }
 .map-credit { margin: 0; padding: 0.3rem 0.65rem; color: var(--ink-soft); background: rgba(243, 236, 221, 0.9); font-size: 0.68rem; line-height: 1.3; text-align: right; }
@@ -787,3 +787,92 @@ html { font-size: clamp(16px, 0.4vw + 11px, 22px); }
 
 /* Cijfers in het paneel als gewone cijfers (anders lijkt een 1 op een hoofdletter I) */
 .story-number { font-variant-numeric: lining-nums; font-feature-settings: "lnum" 1; }
+
+/* ===== Kaart naast de film in plaats van over de film ===== */
+.viewer {
+  --map-w: clamp(200px, 17vw, 320px);
+  --map-gap: clamp(1.25rem, 3vw, 3rem);
+  --map-col: calc(var(--map-w) + var(--map-gap) * 2);
+  display: grid;
+  grid-template-columns: minmax(0, 1200px) var(--map-col);
+  grid-template-rows: minmax(0, 1fr);
+  justify-content: center;
+  place-items: stretch;
+}
+.stage { grid-column: 1; grid-row: 1; position: relative; min-width: 0; min-height: 0; display: grid; place-items: stretch center; overflow: hidden; }
+.stage .archive-video { width: min(100%, 1200px); }
+.stage .picture-caption { left: 1.25rem; right: 1.25rem; }
+.stage .nav-arrow-left { left: 1rem; }
+.stage .nav-arrow-right { right: 1rem; }
+.map-panel { grid-column: 2; grid-row: 1; position: relative; z-index: 5; top: auto; right: auto; bottom: auto; align-self: start; justify-self: center; margin: 6rem 0 1.25rem; width: var(--map-w); }
+@media (max-width: 920px) {
+  .archive-app { grid-template-rows: auto auto; }
+  .viewer { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(470px, 63svh) auto; }
+  .map-panel { grid-column: 1; grid-row: 2; margin: 1rem auto 1.25rem; width: min(260px, calc(100% - 2rem)); }
+}
+
+/* ===== Quiz "Herken de plek" ===== */
+.quiz { width: min(62rem, 96vw); max-height: 94svh; overflow: auto; }
+.quiz-body { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(1rem, 3vw, 2.5rem); align-items: start; }
+.quiz-body[hidden], .quiz-result[hidden], .quiz-figure figcaption[hidden], .quiz-next[hidden], .quiz-actions [hidden] { display: none; }
+.quiz-figure { margin: 0; border: 1px solid var(--line); background: var(--paper); }
+.quiz-image { display: block; width: 100%; max-height: 52svh; aspect-ratio: 4 / 3; object-fit: cover; }
+.quiz-image.is-bw { filter: grayscale(1) contrast(1.05); }
+.quiz-image.is-colour { filter: none; }
+.quiz-figure figcaption { padding: 0.4rem 0.7rem; color: var(--ink-soft); font-size: 0.8rem; }
+.quiz-question { margin: 0 0 0.75rem; font: 600 1.35rem/1.3 var(--serif); }
+.quiz-options { display: grid; gap: 0.6rem; }
+.quiz-option { min-height: 3.4rem; padding: 0.6rem 1rem; border: 2px solid var(--copper-dark); color: var(--copper-dark); background: transparent; font: 600 1.05rem var(--sans); text-align: left; cursor: pointer; }
+.quiz-option[aria-disabled='true'] { cursor: default; }
+.quiz-option.is-wrong { border-style: dashed; border-color: var(--ink-soft); color: var(--ink-soft); }
+.quiz-option.is-correct { border-color: var(--olive); color: var(--paper-light); background: var(--olive); }
+.quiz-feedback { min-height: 1.6rem; margin: 0.8rem 0; font: 600 1.05rem var(--sans); }
+.quiz-score { margin: 0 0 0.5rem; font: 600 2.4rem/1.1 var(--serif); }
+.quiz-message { margin: 0 0 1.25rem; font: 500 1.2rem/1.4 var(--serif); }
+.quiz-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.quiz :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+@media (max-width: 760px) { .quiz-body { grid-template-columns: 1fr; } }
+
+/* ===== Zoomknoppen op de film ===== */
+.map-frame { position: absolute; inset: 0; }
+.archive-video { transform-origin: center center; will-change: transform; }
+.stage { touch-action: pan-y; }
+.stage.is-zoomed { touch-action: none; cursor: grab; }
+
+/* ===== Digibord en televisie: groot scherm, alles in één beeld ===== */
+.viewer { --map-w: clamp(12.5rem, 17vw, 20rem); }
+.stage .archive-video { width: min(100%, 64rem); }
+@media (min-width: 2200px) { html { font-size: 1vw; } }   /* 4K-scherm: alles schaalt mee */
+@media (min-width: 921px) {
+  .archive-app { height: 100vh; height: 100svh; min-height: 640px; }
+  .viewer { min-height: 0; grid-template-columns: minmax(0, 64rem) var(--map-col); }
+  .stage { min-height: 0; height: auto; }
+  .archive-video { min-height: 0; height: 100%; object-fit: contain; }
+  .story-panel { min-height: 12.5rem; }
+  .story-copy h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .story-copy > p:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+}
+/* Kaart past zich aan de hoogte aan (alleen als de browser dat kan; anders blijft de kaart gewoon staan) */
+@supports (container-type: size) {
+  @media (min-width: 921px) {
+    .map-panel { align-self: stretch; display: flex; flex-direction: column; min-height: 0; margin-bottom: 1.25rem; }
+    .mini-map { flex: 1 1 0; min-height: 0; aspect-ratio: auto; container-type: size; display: grid; place-items: center; }
+    .mini-map .map-frame { position: relative; inset: auto; width: min(100cqw, 75cqh); aspect-ratio: 3 / 4; }
+  }
+}
+
+/* ===== Quest: voortgang, omschrijving en kaartvraag ===== */
+.quiz-top { display: flex; align-items: center; gap: 1rem; margin: 0 0 1.25rem; }
+.quiz-track { flex: 1; height: 0.7rem; border: 1px solid var(--copper-dark); }
+.quiz-track span { display: block; width: 0; height: 100%; background: var(--copper-dark); transition: width 400ms ease; }
+.quiz-points { margin: 0; color: var(--ink); font: 600 1.1rem var(--sans); white-space: nowrap; }
+.quiz-clue { margin: 0; padding: 1.2rem 1.4rem; border-left: 6px solid var(--copper); background: var(--paper); }
+.quiz-clue[hidden], .quiz-map[hidden], .quiz-figure[hidden] { display: none; }
+.quiz-clue p { margin: 0; color: var(--ink); font: 500 clamp(1.15rem, 1.6vw, 1.5rem)/1.5 var(--serif); }
+.quiz-map { position: relative; width: min(100%, 22rem, calc(52svh * 0.75)); aspect-ratio: 3 / 4; overflow: hidden; border: 1px solid var(--line); background: var(--paper); }
+.quiz-map .map-frame { position: absolute; inset: 0; }
+.quiz-pin { position: absolute; z-index: 2; width: 1.4rem; height: 1.4rem; border: 3px solid var(--paper-light); border-radius: 50%; background: var(--copper-dark); box-shadow: 0 0 0 2px var(--copper-dark); transform: translate(-50%, -50%); }
+.quiz-pin-label { position: absolute; left: 1.4rem; top: -0.5rem; padding: 0 0.4rem; color: var(--paper-light); background: var(--copper-dark); font: 600 0.95rem var(--sans); white-space: nowrap; }
+.quiz-pin-label:empty { display: none; }
+.quiz-stars { margin: 0; color: var(--copper); font-size: 2.6rem; letter-spacing: 0.15em; }
+.quiz-rank { margin: 0.2rem 0 0.4rem; color: var(--copper-dark); font: 600 clamp(1.8rem, 3vw, 2.6rem)/1.1 var(--serif); }

@@ -189,6 +189,7 @@
     const next = (index + places.length) % places.length;
     video.currentTime = places[next].tijd;
     lastTime = places[next].tijd;
+    setZoom(1);
     stopAt(next);
   }
 
@@ -260,6 +261,7 @@
       $('welcomeTitle').textContent = settings.start_titel || 'Ontmoet de Oudegracht';
       $('welcomeText').textContent = settings.start_uitleg || '';
       buildMap();
+      scheduleIdle();
       if (places.length) showPlace(0);
       openModal($('welcomeModal'));
       video.play().catch(() => updatePlaybackState());
@@ -292,7 +294,8 @@
   /* ---------- Dialogen ---------- */
   const aboutModal = $('aboutModal');
   const welcomeModal = $('welcomeModal');
-  const modals = [aboutModal, welcomeModal, noticeModal];
+  const quizModal = $('quizModal');
+  const modals = [aboutModal, welcomeModal, noticeModal, quizModal];
   const anyModalOpen = () => modals.some((m) => !m.hidden);
   const background = [app.querySelector('.viewer'), app.querySelector('.story-panel')];
   let lastFocus = null;
@@ -306,8 +309,32 @@
   }
   function closeModal(modal) {
     modal.hidden = true;
+    if (modal === quizModal) afterQuiz();
     if (modals.every((m) => m.hidden)) background.forEach((el) => el && el.removeAttribute('inert'));
     if (lastFocus && document.contains(lastFocus) && lastFocus.focus) lastFocus.focus();
+  }
+
+  // Quiz: de film staat stil zolang het quizvenster open is en loopt daarna weer verder
+  let quizResume = false;
+  function afterQuiz() {
+    if (quizResume && stoppedAt < 0) resume();
+    quizResume = false;
+  }
+  if (window.OgQuiz) {
+    window.OgQuiz.mount(
+      { openButton: 'quizButton', modal: 'quizModal', closeButton: 'closeQuiz', closeResult: 'quizCloseResult', body: 'quizBody', result: 'quizResult',
+        progress: 'quizProgress', points: 'quizPoints', bar: 'quizBar', question: 'quizQuestion', photoBox: 'quizPhotoBox', image: 'quizImage', caption: 'quizCaption',
+        clueBox: 'quizClueBox', clue: 'quizClue', mapBox: 'quizMapBox', tiles: 'quizTiles', pin: 'quizPin', pinLabel: 'quizPinLabel',
+        options: 'quizOptions', feedback: 'quizFeedback', next: 'quizNext', score: 'quizScore', rank: 'quizRank', stars: 'quizStars', message: 'quizMessage', again: 'quizAgain' },
+      {
+        getPlaces: () => places,
+        getYears: () => (Array.isArray(myProject.jaarfotos) ? myProject.jaarfotos : []),
+        hasMap: () => Boolean(window.OgKaart && myProject.kaart),
+        buildMap: (tiles) => window.OgKaart.build(tiles, myProject.kaart),
+        open: () => { quizResume = !video.paused; video.pause(); openModal(quizModal); },
+        close: () => closeModal(quizModal),
+      }
+    );
   }
 
   $('aboutButton').addEventListener('click', () => openModal(aboutModal));
@@ -326,24 +353,96 @@
     modals.forEach((m) => { if (!m.hidden) closeModal(m); });
   });
 
-  /* ---------- Slepen met je vinger door de film ---------- */
-  let pointerStart = null;
-  let timeStart = 0;
-  const viewer = app.querySelector('.viewer');
-  viewer.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('button, a, .map-panel')) return;
-    pointerStart = event.clientX;
-    timeStart = video.currentTime;
-    viewer.setPointerCapture(event.pointerId);
+  /* ---------- Zoom en slepen op de film ---------- */
+  const stage = app.querySelector('.stage');
+  const ZOOM_MAX = 3;
+  const DOUBLE_TAP_ZOOM = 2;
+  let zoomLevel = 1;
+  let panX = 0;
+  let panY = 0;
+
+  function applyZoom() {
+    const maxX = ((zoomLevel - 1) * stage.clientWidth) / 2;
+    const maxY = ((zoomLevel - 1) * stage.clientHeight) / 2;
+    panX = Math.max(-maxX, Math.min(maxX, panX));
+    panY = Math.max(-maxY, Math.min(maxY, panY));
+    video.style.transform = zoomLevel === 1 ? '' : `translate(${panX}px, ${panY}px) scale(${zoomLevel})`;
+    stage.classList.toggle('is-zoomed', zoomLevel > 1);
+    $('zoomStatus').textContent = `Zoom ${zoomLevel} keer`;
+  }
+  function setZoom(level) {
+    zoomLevel = Math.max(1, Math.min(ZOOM_MAX, Math.round(level * 10) / 10));
+    if (zoomLevel === 1) { panX = 0; panY = 0; }
+    applyZoom();
+  }
+
+  // Eén vinger: door de film bladeren (of verschuiven als er is ingezoomd). Twee vingers: knijpen om te zoomen.
+  // Dubbel tikken zoomt ook in en weer uit (voor wie niet kan knijpen).
+  const pointers = new Map();
+  const pointerStarts = new Map();
+  let drag = null;
+  let pinch = null;
+  const distance = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const beginDrag = (p) => { drag = { mode: zoomLevel > 1 ? 'pan' : 'scrub', x: p.x, y: p.y, time: video.currentTime, panX, panY }; };
+
+  stage.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('button, a')) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    pointerStarts.set(event.pointerId, { x: event.clientX, y: event.clientY, time: event.timeStamp });
+    try { stage.setPointerCapture(event.pointerId); } catch (error) { /* aanwijzer niet meer actief */ }
+    if (pointers.size === 2) { pinch = { distance: distance(), level: zoomLevel }; drag = null; }
+    else if (pointers.size === 1) beginDrag(pointers.get(event.pointerId));
   });
-  viewer.addEventListener('pointermove', (event) => {
-    if (pointerStart === null || !video.duration) return;
-    const delta = (event.clientX - pointerStart) / viewer.clientWidth;
-    video.currentTime = Math.max(0, Math.min(video.duration, timeStart - delta * video.duration));
+  stage.addEventListener('pointermove', (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch && pointers.size === 2) { setZoom(pinch.level * (distance() / pinch.distance)); return; }
+    if (!drag) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (drag.mode === 'pan') { panX = drag.panX + dx; panY = drag.panY + dy; applyZoom(); }
+    else if (video.duration) video.currentTime = Math.max(0, Math.min(video.duration, drag.time - (dx / stage.clientWidth) * video.duration));
+  });
+  let lastTap = null;
+  stage.addEventListener('pointerup', (event) => {
+    const start = pointerStarts.get(event.pointerId);
+    pointerStarts.delete(event.pointerId);
+    if (!start || pointers.size > 1) { lastTap = null; return; }
+    const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+    if (moved > 12 || event.timeStamp - start.time > 300) { lastTap = null; return; }
+    if (lastTap && event.timeStamp - lastTap.time < 400 && Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 48) {
+      setZoom(zoomLevel > 1 ? 1 : DOUBLE_TAP_ZOOM);
+      lastTap = null;
+    } else {
+      lastTap = { x: event.clientX, y: event.clientY, time: event.timeStamp };
+    }
   });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((name) => {
-    viewer.addEventListener(name, () => { pointerStart = null; });
+    stage.addEventListener(name, (event) => {
+      pointers.delete(event.pointerId);
+      if (pointers.size < 2) pinch = null;
+      drag = null;
+      if (pointers.size === 1) beginDrag([...pointers.values()][0]);
+    });
   });
+  applyZoom();
+
+  /* ---------- Terug naar de film als niemand het scherm aanraakt (digibord/televisie) ---------- */
+  let idleTimer = null;
+  function backToFilm() {
+    if (!notice) {
+      [aboutModal, quizModal].forEach((m) => { if (!m.hidden) closeModal(m); });
+      setZoom(1);
+      if (video.paused && stoppedAt < 0 && welcomeModal.hidden) resume();
+    }
+    scheduleIdle();
+  }
+  function scheduleIdle() {
+    clearTimeout(idleTimer);
+    const seconds = Number(settings.terug_naar_film) || 0;
+    if (seconds > 0) idleTimer = setTimeout(backToFilm, seconds * 1000);
+  }
+  ['pointerdown', 'keydown'].forEach((name) => document.addEventListener(name, scheduleIdle, true));
 
   if (window.OgKaart && myProject.kaart) window.OgKaart.build($('mapTiles'), myProject.kaart);
   loadContent();

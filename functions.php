@@ -24,6 +24,12 @@ function my_project_assets() {
         null
     );
 
+    // Huislettertype van Het Utrechts Archief (Adobe Fonts), als de link in de instellingen is ingevuld
+    $opties = og_opties();
+    if (!empty($opties['font_url'])) {
+        wp_enqueue_style('my-project-font', $opties['font_url'], array(), null);
+    }
+
     wp_enqueue_style(
         'my-project-style',
         get_theme_file_uri('assets/css/style.css'),
@@ -40,9 +46,17 @@ function my_project_assets() {
     );
 
     wp_enqueue_script(
+        'my-project-quiz',
+        get_theme_file_uri('assets/js/quiz.js'),
+        array(),
+        og_versie('assets/js/quiz.js'),
+        true
+    );
+
+    wp_enqueue_script(
         'my-project-app',
         get_theme_file_uri('assets/js/app.js'),
-        array('my-project-kaart'),
+        array('my-project-kaart', 'my-project-quiz'),
         og_versie('assets/js/app.js'),
         true
     );
@@ -50,6 +64,7 @@ function my_project_assets() {
     wp_localize_script('my-project-app', 'myProject', array(
         'apiUrl' => admin_url('admin-ajax.php?action=my_project_data'),
         'kaart'  => og_kaart_config(),
+        'jaarfotos' => og_jaar_fotos(),
     ));
 }
 add_action('wp_enqueue_scripts', 'my_project_assets');
@@ -100,6 +115,7 @@ function my_project_data_response() {
             'y'       => (int) get_post_meta($post->ID, 'og_y', true),
             'pauze'   => get_post_meta($post->ID, 'og_pauze', true) !== '0',
             'beelden' => $beelden,
+            'quizfoto' => og_quiz_foto($post->ID),
         );
     }
 
@@ -111,6 +127,7 @@ function my_project_data_response() {
             'colofon_titel' => $o['colofon_titel'],
             'colofon_tekst' => $o['colofon_tekst'],
             'melding_seconden' => (int) $o['melding_seconden'],
+            'terug_naar_film' => (int) $o['terug_naar_film'],
         ),
     ));
 }

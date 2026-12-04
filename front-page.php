@@ -3,18 +3,15 @@
     <a class="skip-link" href="#archive-info">Naar de beschrijving</a>
 
     <section class="viewer" aria-label="Historische beelden van de Oudegracht">
-        <video class="archive-video" id="archiveVideo"
-            src="<?php echo esc_url(og_video_url()); ?>"
-            muted playsinline loop autoplay preload="auto"
-            aria-label="Historische filmbeelden van de Oudegracht"></video>
-        <div class="film-grain" aria-hidden="true"></div>
-
         <header class="topbar">
             <a class="identity" href="<?php echo esc_url(home_url('/')); ?>" aria-label="Het Utrechts Archief, startpagina">
                 <img class="identity-logo" src="<?php echo esc_url(og_logo_url()); ?>" alt="Het Utrechts Archief">
                 <span class="identity-name">Het Utrechts<br>Archief</span>
             </a>
             <div class="topbar-actions">
+                <button class="about-button" id="quizButton" type="button">
+                    <span>Quest</span><span class="about-button-icon" aria-hidden="true">?</span>
+                </button>
                 <button class="about-button" id="aboutButton" type="button">
                     <span>Over dit verhaal</span><span class="about-button-icon" aria-hidden="true">i</span>
                 </button>
@@ -24,21 +21,33 @@
         <aside class="map-panel" aria-label="Kaart met plekken aan de Oudegracht">
             <div class="map-heading"><span>Route</span><strong>Oudegracht</strong></div>
             <div class="mini-map" id="miniMap">
-                <div class="map-tiles" id="mapTiles" aria-hidden="true"></div>
-                <div id="mapMarkers"></div>
+                <div class="map-frame">
+                    <div class="map-tiles" id="mapTiles" aria-hidden="true"></div>
+                    <div id="mapMarkers"></div>
+                </div>
             </div>
             <p class="map-credit">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bijdragers</a></p>
         </aside>
 
-        <button class="nav-arrow nav-arrow-left" id="previousPlace" type="button" aria-label="Vorige plek">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" /></svg>
-        </button>
-        <button class="nav-arrow nav-arrow-right" id="nextPlace" type="button" aria-label="Volgende plek">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" /></svg>
-        </button>
+        <div class="stage">
+            <video class="archive-video" id="archiveVideo"
+                src="<?php echo esc_url(og_video_url()); ?>"
+                muted playsinline loop autoplay preload="auto"
+                aria-label="Historische filmbeelden van de Oudegracht"></video>
+            <div class="film-grain" aria-hidden="true"></div>
 
-        <div class="picture-caption" aria-hidden="true">
-            <span>HISTORISCHE BEELDEN</span><span>COLLECTIE HET UTRECHTS ARCHIEF</span>
+            <button class="nav-arrow nav-arrow-left" id="previousPlace" type="button" aria-label="Vorige plek">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" /></svg>
+            </button>
+            <button class="nav-arrow nav-arrow-right" id="nextPlace" type="button" aria-label="Volgende plek">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" /></svg>
+            </button>
+
+            <p class="visually-hidden" id="zoomStatus" role="status"></p>
+
+            <div class="picture-caption" aria-hidden="true">
+                <span>HISTORISCHE BEELDEN</span><span>COLLECTIE HET UTRECHTS ARCHIEF</span>
+            </div>
         </div>
     </section>
 
@@ -101,6 +110,51 @@
                 </div>
             </div>
             <p class="visually-hidden" id="noticeStatus" role="status"></p>
+        </section>
+    </div>
+
+    <div class="modal-backdrop" id="quizModal" hidden>
+        <section class="modal quiz" role="dialog" aria-modal="true" aria-labelledby="quizTitle">
+            <button class="modal-close" id="closeQuiz" type="button" aria-label="Quest sluiten">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+            </button>
+            <p class="eyebrow" id="quizProgress">Vraag 1</p>
+            <h2 id="quizTitle">Quest: herken de plek</h2>
+            <div class="quiz-top">
+                <div class="quiz-track" aria-hidden="true"><span id="quizBar"></span></div>
+                <p class="quiz-points" id="quizPoints">Punten: 0</p>
+            </div>
+            <div class="quiz-body" id="quizBody">
+                <div class="quiz-stimulus">
+                    <figure class="quiz-figure" id="quizPhotoBox">
+                        <img id="quizImage" class="quiz-image is-bw" alt="">
+                        <figcaption id="quizCaption" hidden></figcaption>
+                    </figure>
+                    <blockquote class="quiz-clue" id="quizClueBox" hidden><p id="quizClue"></p></blockquote>
+                    <div class="quiz-map" id="quizMapBox" role="img" aria-label="Kaart van de Oudegracht" hidden>
+                        <div class="map-frame">
+                            <div class="map-tiles" id="quizTiles"></div>
+                            <span class="quiz-pin" id="quizPin"><span class="quiz-pin-label" id="quizPinLabel"></span></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="quiz-side">
+                    <p class="quiz-question" id="quizQuestion">Waar is deze foto genomen?</p>
+                    <div class="quiz-options" id="quizOptions" role="group" aria-labelledby="quizQuestion"></div>
+                    <p class="quiz-feedback" id="quizFeedback" role="status"></p>
+                    <button class="play-button quiz-next" id="quizNext" type="button" hidden>Volgende</button>
+                </div>
+            </div>
+            <div class="quiz-result" id="quizResult" hidden>
+                <p class="quiz-stars" id="quizStars" aria-hidden="true"></p>
+                <p class="quiz-rank" id="quizRank"></p>
+                <p class="quiz-score" id="quizScore"></p>
+                <p class="quiz-message" id="quizMessage"></p>
+                <div class="quiz-actions">
+                    <button class="play-button" id="quizAgain" type="button">Opnieuw</button>
+                    <button class="notice-btn" id="quizCloseResult" type="button">Sluiten</button>
+                </div>
+            </div>
         </section>
     </div>
 </main>

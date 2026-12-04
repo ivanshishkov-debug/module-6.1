@@ -11,11 +11,13 @@ function og_defaults() {
     return array(
         'video_url'     => '',
         'logo_url'      => '',
+        'font_url'      => '',
         'start_titel'   => 'Ontmoet de Oudegracht',
         'start_uitleg'  => 'Bekijk oude filmbeelden van de Oudegracht. De film stopt bij elke plek en er verschijnt een venster met tekst en foto\'s. Na een paar seconden gaat de film vanzelf verder. Met Pauze heb je meer tijd, met Gelezen ga je direct door. Met de pijlen of de kaart ga je naar een plek.',
         'colofon_titel' => 'Over dit verhaal',
         'colofon_tekst' => 'Deze applicatie is gemaakt voor de tentoonstelling Ontmoet de Oudegracht van Het Utrechts Archief, ter ere van het 900-jarig bestaan van de Oudegracht. Gemaakt door studenten web development.',
         'melding_seconden' => 10,
+        'terug_naar_film' => 90,
     );
 }
 
@@ -93,7 +95,40 @@ add_action('add_meta_boxes', function () {
     add_meta_box('og_gegevens', 'Tekst en moment in de film', 'og_box_gegevens', 'og_plek', 'normal', 'high');
     add_meta_box('og_fotos', 'Foto\'s bij deze plek', 'og_box_fotos', 'og_plek', 'normal', 'default');
     add_meta_box('og_kaart', 'Plek op de kaart', 'og_box_kaart', 'og_plek', 'normal', 'default');
+    add_meta_box('og_quiz', 'Quizfoto (Herken de plek)', 'og_box_quiz', 'og_plek', 'normal', 'default');
 });
+
+// Eén foto voor de quiz: bij voorkeur een modern kader van dezelfde plek
+function og_quiz_foto($post_id) {
+    $id = absint(get_post_meta($post_id, 'og_quizfoto', true));
+    if (!$id) {
+        return og_quiz_foto_thema($post_id);
+    }
+    $url = wp_get_attachment_image_url($id, 'large');
+    if (!$url) {
+        return null;
+    }
+    return array(
+        'url'        => $url,
+        'alt'        => (string) get_post_meta($id, '_wp_attachment_image_alt', true),
+        'bijschrift' => (string) wp_get_attachment_caption($id),
+    );
+}
+
+function og_box_quiz($post) {
+    $id = absint(get_post_meta($post->ID, 'og_quizfoto', true));
+    $thumb = $id ? wp_get_attachment_image_url($id, 'medium') : '';
+    ?>
+    <p class="description">Een foto van deze plek zoals die er nu uitziet. In de quiz is de foto eerst zwart-wit; bij het goede antwoord krijgt hij kleur.
+        Zonder quizfoto gebruikt de quiz de eerste archieffoto van deze plek. Vul bij de foto in de mediabibliotheek een alternatieve tekst in die de naam van de plek <em>niet</em> verklapt.</p>
+    <input type="hidden" id="og_quizfoto" name="og_quizfoto" value="<?php echo esc_attr($id ? $id : ''); ?>">
+    <p><img id="og-quiz-preview" src="<?php echo esc_url($thumb); ?>" alt="" style="max-width:16rem;height:auto;<?php echo $thumb ? '' : 'display:none;'; ?>"></p>
+    <p>
+        <button type="button" class="button" id="og-quiz-kies">Quizfoto kiezen</button>
+        <button type="button" class="button-link" id="og-quiz-weg" <?php echo $id ? '' : 'style="display:none"'; ?>>Quizfoto verwijderen</button>
+    </p>
+    <?php
+}
 
 function og_box_gegevens($post) {
     wp_nonce_field('og_opslaan', 'og_nonce');
@@ -194,6 +229,7 @@ add_action('save_post_og_plek', function ($post_id) {
     update_post_meta($post_id, 'og_y', min(100, max(0, (int) ($_POST['og_y'] ?? 50))));
     $ids = array_unique(array_filter(array_map('absint', explode(',', (string) wp_unslash($_POST['og_beelden'] ?? '')))));
     update_post_meta($post_id, 'og_beelden', implode(',', $ids));
+    update_post_meta($post_id, 'og_quizfoto', absint($_POST['og_quizfoto'] ?? 0));
 });
 
 /* ---------- Overzicht van de plekken in de admin ---------- */
@@ -237,7 +273,7 @@ add_action('admin_init', function () {
 function og_schoon($in) {
     $in = is_array($in) ? $in : array();
     $uit = array();
-    foreach (array('video_url', 'logo_url') as $k) {
+    foreach (array('video_url', 'logo_url', 'font_url') as $k) {
         $uit[$k] = esc_url_raw($in[$k] ?? '');
     }
     foreach (array('start_titel', 'colofon_titel') as $k) {
@@ -246,6 +282,7 @@ function og_schoon($in) {
     foreach (array('start_uitleg', 'colofon_tekst') as $k) {
         $uit[$k] = sanitize_textarea_field($in[$k] ?? '');
     }
+    $uit['terug_naar_film'] = min(600, max(0, (int) ($in['terug_naar_film'] ?? 90)));
     $uit['melding_seconden'] = min(120, max(3, (int) ($in['melding_seconden'] ?? 10)));
     return $uit;
 }
@@ -282,6 +319,9 @@ function og_pagina_instellingen() {
                 <tr><th scope="row"><label for="og_logo">Logo Het Utrechts Archief</label></th>
                     <td><input type="url" id="og_logo" class="regular-text" name="og_instellingen[logo_url]" value="<?php echo esc_attr($o['logo_url']); ?>">
                         <button type="button" class="button og-kies" data-doel="#og_logo" data-type="image">Kies bestand</button></td></tr>
+                <tr><th scope="row"><label for="og_font">Lettertype (Adobe Fonts-link)</label></th>
+                    <td><input type="url" id="og_font" class="regular-text" name="og_instellingen[font_url]" value="<?php echo esc_attr($o['font_url']); ?>" placeholder="https://use.typekit.net/xxxxxxx.css">
+                        <p class="description">Link naar het CSS-bestand van het Adobe Fonts-project van Het Utrechts Archief (Akzidenz-Grotesk Next). Leeg laten gebruikt Helvetica of Arial.</p></td></tr>
                 <tr><th scope="row"><label for="og_st">Titel startscherm</label></th>
                     <td><input type="text" id="og_st" class="regular-text" name="og_instellingen[start_titel]" value="<?php echo esc_attr($o['start_titel']); ?>"></td></tr>
                 <tr><th scope="row"><label for="og_su">Uitleg startscherm</label></th>
@@ -293,6 +333,9 @@ function og_pagina_instellingen() {
                 <tr><th scope="row"><label for="og_ms">Seconden dat de film stilstaat bij een plek</label></th>
                     <td><input type="number" id="og_ms" min="3" max="120" name="og_instellingen[melding_seconden]" value="<?php echo esc_attr($o['melding_seconden']); ?>" style="width:6rem">
                         <p class="description">Bij elke plek verschijnt een venster met tekst en foto's. Na dit aantal seconden gaat de film verder. De bezoeker kan met "Pauze" de teller stilzetten en met "Gelezen" direct verder gaan. Standaard: 10.</p></td></tr>
+                <tr><th scope="row"><label for="og_tf">Terug naar de film na (seconden)</label></th>
+                    <td><input type="number" id="og_tf" min="0" max="600" name="og_instellingen[terug_naar_film]" value="<?php echo esc_attr($o['terug_naar_film']); ?>" style="width:6rem">
+                        <p class="description">Raakt niemand het scherm aan, dan sluit een open quiz of informatievenster zich, de zoom gaat terug en de film speelt verder. Zo blijft het scherm op een digibord of televisie levend. Vul 0 in om dit uit te zetten.</p></td></tr>
             </table>
             <?php submit_button('Opslaan'); ?>
         </form>
@@ -475,13 +518,13 @@ add_action('admin_notices', function () {
 function og_voorbeeldplekken() {
     return array(
         array('1', 'De Gaardbrug', 'De Gaardbrug is een van de bruggen over de Utrechtse Oudegracht en ontleent haar naam aan de vroegere bisschoppelijke tuin, die ook wel de ‘gaard’ werd genoemd. Vanaf de brug is er zicht op de Oudegracht en de Domtoren, dit maakt het een populaire plek om foto’s te maken.', 47, 71, 89),
-        array('1a', 'De middeleeuwse werven en werfkelders', 'Langs de gracht zie je de bijzondere combinatie van een hoger gelegen straat en een lager gelegen werf aan het water. Handelaren gebruikten de werfkelders om goederen op te slaan en rechtstreeks vanaf schepen aan te voeren. Zo groeide de Oudegracht uit tot een belangrijke handelsroute door de stad.', 59, 65, 79),
-        array('1b', 'Cafe De Postillon / Gaardbrug OG 148', '', 71, 61, 87),
-        array('1c', 'Lijnmarkt / Lichte Gaard', '', 84, 53, 71),
+        array('1a', 'De middeleeuwse werven en werfkelders', 'Langs de gracht zie je de bijzondere combinatie van een hoger gelegen straat en een lager gelegen werf aan het water. Handelaren gebruikten de werfkelders om goederen op te slaan en rechtstreeks vanaf schepen aan te voeren. Zo groeide de Oudegracht uit tot een belangrijke handelsroute door de stad.', 59, 67, 78),
+        array('1b', 'Cafe De Postillon / Gaardbrug OG 148', '', 71, 61, 69),
+        array('1c', 'Lijnmarkt / Lichte Gaard', '', 84, 55, 59),
         array('2', 'Maartensbrug', 'De Maartensbrug is de oudste brug over de Utrechtse Oudegracht. De brug werd oorspronkelijk de Borchbrug genoemd, omdat hij toegang gaf tot de bisschoppelijke burcht op de plek van het huidige Domplein. De eerste stenen brug werd in 1404 gebouwd en in 1906 verbreed om ruimte te maken voor het toenemende verkeer en de paardentram. De huidige naam verwijst naar Sint-Maarten, de beschermheilige van Utrecht.', 96, 50, 49),
-        array('2a', 'Vismarkt', 'De Vismarkt is de oudste markt van Utrecht. Al eeuwenlang wordt op het gedeelte van de Oudegracht tussen de Stadhuisbrug en de Maartensbrug vis verhandeld. Dit deel van de gracht ontleent zijn naam dan ook aan de markt.', 104, 46, 32),
-        array('3', 'Kalisbrug', 'De Kalisbrug, ook wel Visbrug genoemd, vormde een belangrijk onderdeel van de Vismarkt en diende als visafslag. Wanneer er voldoende vis was aangevoerd, kondigde de stadsomroeper de verkoop aan. De vis werd vers gehouden in viskaren die in de gracht hingen en verkocht vanaf visbanken op de brug. De traditionele vismarkt verdween aan het begin van de 20e eeuw, maar in de winkels aan de Vismarkt bleven nog lange tijd visverkopers actief. De laatste traditionele viswinkel sloot in 1970.', 112, 38, 23),
-        array('5', 'De Stadhuisbrug en het stadhuis', 'De Stadhuisbrug dankt haar naam aan het Utrechtse stadhuis dat direct aan de brug ligt. Op deze plek zetelde het stadsbestuur al vanaf de 14e eeuw. De brug ontstond in de 16e eeuw, toen twee bestaande bruggen, de Broodbrug en de Huidenbrug, met elkaar werden verbonden en overkluisd. Het plein dat hierdoor ontstond, werd gebruikt voor openbare afkondigingen van besluiten van het stadsbestuur en kreeg later de naam Stadhuisbrug.', 142, 27, 11),
+        array('2a', 'Vismarkt', 'De Vismarkt is de oudste markt van Utrecht. Al eeuwenlang wordt op het gedeelte van de Oudegracht tussen de Stadhuisbrug en de Maartensbrug vis verhandeld. Dit deel van de gracht ontleent zijn naam dan ook aan de markt.', 104, 46, 35),
+        array('3', 'Kalisbrug', 'De Kalisbrug, ook wel Visbrug genoemd, vormde een belangrijk onderdeel van de Vismarkt en diende als visafslag. Wanneer er voldoende vis was aangevoerd, kondigde de stadsomroeper de verkoop aan. De vis werd vers gehouden in viskaren die in de gracht hingen en verkocht vanaf visbanken op de brug. De traditionele vismarkt verdween aan het begin van de 20e eeuw, maar in de winkels aan de Vismarkt bleven nog lange tijd visverkopers actief. De laatste traditionele viswinkel sloot in 1970.', 112, 41, 21),
+        array('5', 'De Stadhuisbrug en het stadhuis', 'De Stadhuisbrug dankt haar naam aan het Utrechtse stadhuis dat direct aan de brug ligt. Op deze plek zetelde het stadsbestuur al vanaf de 14e eeuw. De brug ontstond in de 16e eeuw, toen twee bestaande bruggen, de Broodbrug en de Huidenbrug, met elkaar werden verbonden en overkluisd. Het plein dat hierdoor ontstond, werd gebruikt voor openbare afkondigingen van besluiten van het stadsbestuur en kreeg later de naam Stadhuisbrug.', 142, 28, 10),
     );
 }
 
@@ -517,20 +560,28 @@ function og_kaart_config() {
         'south' => 52.088861,
         'west'  => 5.118538,
         'east'  => 5.122222,
-        'url'   => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        'url'   => og_kaart_tegel_url(),
     );
 }
 
-// Eenmalig: zet de bestaande plekken op de juiste plek op de nieuwe kaart (bijgewerkt per nummer).
+// Lokale kaarttegels (tools/download-kaart.ps1) gaan voor; anders de tegelserver van OpenStreetMap
+function og_kaart_tegel_url() {
+    if (is_dir(get_theme_file_path('assets/img/kaart/18'))) {
+        return get_theme_file_uri('assets/img/kaart/{z}/{x}/{y}.png');
+    }
+    return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+}
+
+// Eenmalig: zet de bestaande plekken precies op het kanaal van de kaart (de punten liggen op de lijn van de Oudegracht).
 function og_kaart_posities() {
     return array(
-        '1'  => array(71, 89), '1a' => array(65, 79), '1b' => array(61, 87), '1c' => array(53, 71),
-        '2'  => array(50, 49), '2a' => array(46, 32), '3'  => array(38, 23), '5'  => array(27, 11),
+        '1'  => array(71, 89), '1a' => array(67, 78), '1b' => array(61, 69), '1c' => array(55, 59),
+        '2'  => array(50, 49), '2a' => array(46, 35), '3'  => array(41, 21), '5'  => array(28, 10),
     );
 }
 
 add_action('init', function () {
-    if (get_option('og_kaart_versie') === '2') {
+    if (get_option('og_kaart_versie') === '3') {
         return;
     }
     foreach (og_kaart_posities() as $label => $p) {
@@ -543,5 +594,63 @@ add_action('init', function () {
             update_post_meta($id, 'og_y', $p[1]);
         }
     }
-    update_option('og_kaart_versie', '2');
+    update_option('og_kaart_versie', '3');
 }, 20);
+
+/* ---------- Quizfoto's uit het thema (kaders uit de moderne vaart "Nieuwe era") ---------- */
+// assets/img/quiz/<nummer>.jpg; gebruikt als er in het beheer geen quizfoto gekozen is
+function og_quiz_foto_thema($post_id) {
+    $label = strtolower((string) get_post_meta($post_id, 'og_label', true));
+    if ($label === '' || !preg_match('/^[0-9]+[a-z]?$/', $label)) {
+        return null;
+    }
+    $pad = 'assets/img/quiz/' . $label . '.jpg';
+    if (!file_exists(get_theme_file_path($pad))) {
+        return null;
+    }
+    $alt = array(
+        '5'  => 'Het gewelf onder de brug, met licht aan het einde van de doorgang.',
+        '2a' => 'De gracht met huizen aan beide kanten en een brug met twee bogen in de verte.',
+        '3'  => 'Een lichte stenen brug met een grote boog, vlak voor de boot.',
+        '2'  => 'Een stenen brug met twee bogen over de gracht, met huizen en lantaarns.',
+        '1c' => 'Een recht stuk gracht met werven en huizen langs het water.',
+        '1a' => 'Een werf aan het water met een trap, bomen en huizen erboven.',
+        '1'  => 'Een stenen brug met bogen en planten, gezien vanaf het water.',
+    );
+    return array(
+        'url'        => get_theme_file_uri($pad) . '?v=' . filemtime(get_theme_file_path($pad)),
+        'alt'        => isset($alt[$label]) ? $alt[$label] : 'Foto van een plek langs de Oudegracht vanaf het water.',
+        'bijschrift' => 'Vanaf het water, december 2026',
+    );
+}
+
+/* ---------- Quizvraag "1929 of 2026?": zwart-witbeelden uit beide films ---------- */
+// assets/img/quiz/jaar/1929-<n>.jpg en 2026-<nummer>.jpg, met een versie "-kleur" die na het antwoord verschijnt
+function og_jaar_fotos() {
+    $map = get_theme_file_path('assets/img/quiz/jaar');
+    $bestanden = glob($map . '/*.jpg');
+    if (!is_array($bestanden)) {
+        return array();
+    }
+    $uit = array();
+    foreach ($bestanden as $pad) {
+        $naam = basename($pad);
+        if (!preg_match('/^(1929|2026)-([0-9a-z]+)\.jpg$/', $naam, $m)) {
+            continue;   // de "-kleur"-bestanden horen bij een ander beeld
+        }
+        $kleur = $map . '/' . $m[1] . '-' . $m[2] . '-kleur.jpg';
+        $url = function ($bestand) {
+            return get_theme_file_uri('assets/img/quiz/jaar/' . basename($bestand)) . '?v=' . filemtime($bestand);
+        };
+        $oud = $m[1] === '1929';
+        $uit[] = array(
+            'jaar'       => $m[1],
+            'url'        => $url($pad),
+            'kleur'      => file_exists($kleur) ? $url($kleur) : '',
+            'alt'        => $oud ? 'Beeld uit de film over de Oudegracht van 1929, in de oorspronkelijke bruine tint.' : 'Kleurenbeeld van de Oudegracht vanaf het water in 2026.',
+            'bijschrift' => $oud ? 'Polygoon-film, 1929. Collectie Het Utrechts Archief' : 'Vanaf het water, 2026',
+            'uitleg'     => $oud ? 'Dit beeld komt uit de film van 1929: de korrel en de bruine tint verraden de oude film.' : 'Dit beeld is in 2026 gefilmd, vanaf een boot op dezelfde route: scherp en in kleur.',
+        );
+    }
+    return $uit;
+}

@@ -63,6 +63,28 @@ jQuery(function ($) {
     });
   }
 
+  // Quizfoto kiezen (één foto)
+  const quizVeld = $('#og_quizfoto');
+  if (quizVeld.length) {
+    $('#og-quiz-kies').on('click', function (e) {
+      e.preventDefault();
+      const frame = wp.media({ title: 'Kies de quizfoto', button: { text: 'Gebruiken' }, multiple: false, library: { type: 'image' } });
+      frame.on('select', function () {
+        const d = frame.state().get('selection').first().toJSON();
+        quizVeld.val(d.id);
+        $('#og-quiz-preview').attr('src', (d.sizes && d.sizes.medium ? d.sizes.medium.url : d.url)).show();
+        $('#og-quiz-weg').show();
+      });
+      frame.open();
+    });
+    $('#og-quiz-weg').on('click', function (e) {
+      e.preventDefault();
+      quizVeld.val('');
+      $('#og-quiz-preview').hide().attr('src', '');
+      $(this).hide();
+    });
+  }
+
   // Bestand kiezen op de instellingenpagina
   $('.og-kies').on('click', function (e) {
     e.preventDefault();

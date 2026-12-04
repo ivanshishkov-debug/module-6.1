@@ -1,0 +1,7 @@
+# Grote video's: GitHub weigert bestanden boven 100 MB
+assets/video/newera.mp4
+
+# Werkbestanden en reservekopieën, niet nodig in de repository
+_quiz_werk/
+_backup_voor_kaart/
+documents/project-voor-figma.zip
